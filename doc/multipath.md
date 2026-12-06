@@ -344,6 +344,10 @@ are resolved, or when the stream is deleted. Applications can mitigate
 this issue by calling `picoquic_set_stream_path_affinity` again, setting
 the `unique_path_id` argument to `UINT64_MAX` to remove the affinity.
 
+The section "Choosing paths for streams" in
+[send_receive_data.md](send_receive_data.md) explains how an application
+can choose the affinity path for each stream.
+
 ### Multipath scheduling
 
 The application triggers data transmission by regular request to prepare a packet.
