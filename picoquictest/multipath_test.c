@@ -267,6 +267,11 @@ static test_api_stream_desc_t test_scenario_multipath_af_backup[] = {
     { 8, 0, 257, 1000000 }
 };
 
+/* A single stream, so that only lost data of stream 4 could use the other path. */
+static test_api_stream_desc_t test_scenario_multipath_af_single[] = {
+    { 4, 0, 257, 1000000 }
+};
+
 static test_api_stream_desc_t test_scenario_multipath_long[] = {
     { 4, 0, 257, 1000000 },
     { 8, 0, 257, 1000000 },
@@ -1530,6 +1535,7 @@ typedef enum {
     multipath_test_cid_after_challenge,
     multipath_test_challenge_flood,
     multipath_test_abandon_unused,
+    multipath_test_stream_af_repeat,
 } multipath_test_enum_t;
 
 #ifdef _WINDOWS
@@ -2321,6 +2327,8 @@ int multipath_test_one(uint64_t max_completion_microsec, multipath_test_enum_t t
             ret = test_api_init_send_recv_scenario(test_ctx, test_scenario_multipath_long, sizeof(test_scenario_multipath_long));
         } else if (test_id == multipath_test_stream_af_backup) {
             ret = test_api_init_send_recv_scenario(test_ctx, test_scenario_multipath_af_backup, sizeof(test_scenario_multipath_af_backup));
+        } else if (test_id == multipath_test_stream_af_repeat) {
+            ret = test_api_init_send_recv_scenario(test_ctx, test_scenario_multipath_af_single, sizeof(test_scenario_multipath_af_single));
         } else {
             ret = test_api_init_send_recv_scenario(test_ctx, test_scenario_multipath, sizeof(test_scenario_multipath));
         }
@@ -2465,7 +2473,7 @@ int multipath_test_one(uint64_t max_completion_microsec, multipath_test_enum_t t
         }
     }
      if (ret == 0){
-        if (test_id == multipath_test_stream_af) {
+        if (test_id == multipath_test_stream_af || test_id == multipath_test_stream_af_repeat) {
             ret = picoquic_set_stream_path_affinity(test_ctx->cnx_server, 4, 0);
             if (ret != 0) {
                 DBG_PRINTF("Cannot set stream affinity, ret = %d", ret);
@@ -2773,6 +2781,22 @@ int multipath_test_one(uint64_t max_completion_microsec, multipath_test_enum_t t
         else if (test_ctx->cnx_server->path[1]->delivered > 600000) {
             DBG_PRINTF("Too much data delivered on server path 1 (%" PRIu64 ").\n",
                 test_ctx->cnx_server->path[1]->delivered);
+            ret = -1;
+        }
+    }
+
+    if (ret == 0 && test_id == multipath_test_stream_af_repeat) {
+        /* Stream 4 is pinned to path 0, so its lost data must be resent on path 0 */
+        if (test_ctx->cnx_server->nb_paths != 2) {
+            DBG_PRINTF("%d paths on server connection.", test_ctx->cnx_server->nb_paths);
+            ret = -1;
+        }
+        else if (test_ctx->cnx_server->path[0]->nb_losses_found == 0) {
+            DBG_PRINTF("%s", "No loss on server path 0, nothing to retransmit.");
+            ret = -1;
+        }
+        else if (test_ctx->cnx_server->path[1]->delivered > 10000) {
+            DBG_PRINTF("Too much data delivered on server path 1 (%" PRIu64 ").", test_ctx->cnx_server->path[1]->delivered);
             ret = -1;
         }
     }
@@ -3643,6 +3667,13 @@ int multipath_backup_test(void)
     uint64_t max_completion_microsec = 2000000;
 
     return multipath_test_one(max_completion_microsec, multipath_test_backup);
+}
+
+int multipath_stream_af_repeat_test(void)
+{
+    uint64_t max_completion_microsec = 1500000;
+
+    return multipath_test_one(max_completion_microsec, multipath_test_stream_af_repeat);
 }
 
 int multipath_stream_af_backup_test(void)
